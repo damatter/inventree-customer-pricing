@@ -24,6 +24,13 @@ class CustomerPricingPlugin(
     MIN_VERSION = "1.3.2"
     MAX_VERSION = "1.3.99"
 
+    @property
+    def control_panel_url(self) -> str:
+        return f"/{self.base_url.lstrip('/')}"
+
+    def ui_source(self, function_name: str) -> str:
+        return f"{self.control_panel_url}assets/Panel.js:{function_name}?v={self.VERSION}"
+
     SETTINGS = {
         "ACCESS_GROUP": {
             "name": _("Pricing access group"),
@@ -57,9 +64,22 @@ class CustomerPricingPlugin(
     def setup_urls(self):
         """Expose authenticated pricing API endpoints."""
 
+        from django.urls import path
+        from InvenTree.permissions import auth_exempt
+
         from .urls import urlpatterns
 
-        return urlpatterns
+        return [
+            path("assets/<str:filename>", auth_exempt(self.asset_view), name="asset"),
+            *urlpatterns,
+        ]
+
+    def asset_view(self, request, filename: str):
+        """Serve the stable UI bundle without shared static-file collection."""
+
+        from .asset_delivery import package_asset
+
+        return package_asset(request, filename)
 
     def get_ui_panels(self, request, context: dict, **kwargs):
         """Add the pricing workspace as a native part-detail tab."""
@@ -95,7 +115,7 @@ class CustomerPricingPlugin(
                 "title": _("Part Pricing"),
                 "description": _("Material costs, customer schedules, and profit margins"),
                 "icon": "ti:currency-dollar:outline",
-                "source": self.plugin_static_file("Panel.js:RenderCustomerPricingPluginPanel"),
+                "source": self.ui_source("RenderCustomerPricingPluginPanel"),
                 "options": self.mobile_app_options(
                     "part-pricing-v1", "/plugin/customer-pricing/part/{pk}/"
                 ),
@@ -131,7 +151,7 @@ class CustomerPricingPlugin(
                 "title": _("Part Pricing"),
                 "description": _("Material costs, customer schedules, and profit margins"),
                 "icon": "ti:currency-dollar:outline",
-                "source": self.plugin_static_file("Panel.js:RenderPartPricingDashboard"),
+                "source": self.ui_source("RenderPartPricingDashboard"),
                 "options": {
                     "width": 3,
                     "height": 2,

@@ -38,6 +38,9 @@ exclude = ["tests*"]
 [tool.setuptools.dynamic]
 version = { attr = "inventree_customer_pricing.PLUGIN_VERSION" }
 
+[tool.setuptools.package-data]
+inventree_customer_pricing = ["assets/*.js", "assets/*.map"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py310"

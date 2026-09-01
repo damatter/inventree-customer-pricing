@@ -54,13 +54,13 @@ reviewed before allowing a future InvenTree 1.4 release.
 In **Admin Center → Plugins → Install Plugin**, use:
 
 - Package name: `inventree-customer-pricing`
-- Source URL: `git+https://github.com/damatter/inventree-customer-pricing.git@0.6.0`
+- Source URL: `git+https://github.com/damatter/inventree-customer-pricing.git@0.6.1`
 - Version: leave blank (the release is pinned in the source URL)
 
 The equivalent `plugins.txt` entry is:
 
 ```text
-inventree-customer-pricing @ git+https://github.com/damatter/inventree-customer-pricing.git@0.6.0
+inventree-customer-pricing @ git+https://github.com/damatter/inventree-customer-pricing.git@0.6.1
 ```
 
 Then:
@@ -153,8 +153,9 @@ python -m build
 twine check dist/*
 ```
 
-The compiled frontend is committed under `inventree_customer_pricing/static/` so
-installing directly from GitHub does not require Node.js on the InvenTree server.
+The compiled frontend is committed under `inventree_customer_pricing/assets/` and
+served by the plugin itself, so installing from GitHub does not require Node.js or
+InvenTree's shared static-file collection step.
 
 ## License
 
