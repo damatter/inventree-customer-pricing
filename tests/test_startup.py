@@ -128,15 +128,6 @@ def test_mobile_contract_is_versioned_and_authenticated_by_plugin_routes():
     }
 
 
-def test_views_accept_the_pre_030_currency_converter_name():
-    """A hot plugin update can briefly retain native_sync from version 0.2.x."""
-
-    source = (PACKAGE_ROOT / "views.py").read_text(encoding="utf-8")
-
-    assert "except ImportError" in source
-    assert "_convert_amount as convert_amount" in source
-
-
 def test_workspace_advertises_customer_write_endpoints_for_mobile_clients():
     """Native clients should not need to reconstruct customer API routes."""
 

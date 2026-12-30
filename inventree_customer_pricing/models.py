@@ -48,10 +48,10 @@ class MaterialCostEntry(models.Model):
         ordering = ["-active", "name", "pk"]
         constraints = [
             models.CheckConstraint(
-                check=models.Q(quantity__gt=0), name="material_cost_quantity_positive"
+                condition=models.Q(quantity__gt=0), name="material_cost_quantity_positive"
             ),
             models.CheckConstraint(
-                check=models.Q(unit_cost__gte=0), name="material_cost_unit_cost_nonnegative"
+                condition=models.Q(unit_cost__gte=0), name="material_cost_unit_cost_nonnegative"
             ),
         ]
         verbose_name = _("Material Cost Entry")

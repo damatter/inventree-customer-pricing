@@ -9,7 +9,12 @@ from django.utils import timezone
 from djmoney.contrib.exchange.exceptions import MissingRate
 from djmoney.contrib.exchange.models import convert_money
 from djmoney.money import Money
-from part.models import Part, PartSellPriceBreak
+from part.models import Part
+
+try:
+    from pricing.models import PartSellPriceBreak
+except ImportError:  # InvenTree before 1.7.0
+    from part.models import PartSellPriceBreak
 
 from .models import CustomerPriceList, PartPricingPolicy
 from .pricing import PricePoint, PriceSchedule, build_highest_price_envelope

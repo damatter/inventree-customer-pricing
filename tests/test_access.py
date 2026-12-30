@@ -24,17 +24,14 @@ def test_superusers_bypass_the_configured_group_lookup():
 
 
 def test_group_membership_is_required_for_regular_users(monkeypatch):
-    registry_module = ModuleType("plugin.registry")
     plugin_module = ModuleType("plugin")
-    plugin_module.__path__ = []
     configured_plugin = SimpleNamespace(
         get_setting=lambda key, backup_value=None: "7"
     )
-    registry_module.registry = SimpleNamespace(
+    plugin_module.registry = SimpleNamespace(
         get_plugin=lambda slug, active=True: configured_plugin
     )
     monkeypatch.setitem(sys.modules, "plugin", plugin_module)
-    monkeypatch.setitem(sys.modules, "plugin.registry", registry_module)
 
     class Groups:
         def __init__(self, member):
