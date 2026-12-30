@@ -166,7 +166,8 @@ function formatMoney(value: string | null, currency: string, locale: string): st
       style: 'currency',
       currency,
       minimumFractionDigits: 2,
-      maximumFractionDigits: 2
+      // Prices are stored with six decimals. Never round a small one away.
+      maximumFractionDigits: 6
     }).format(Number(value));
   } catch {
     return `${currency} ${value}`;
@@ -174,7 +175,7 @@ function formatMoney(value: string | null, currency: string, locale: string): st
 }
 
 function formatQuantity(value: string): string {
-  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return Number(value).toLocaleString(undefined, { maximumFractionDigits: 5 });
 }
 
 function MetricCard({ label, value, detail }: { label: string; value: string; detail: string }) {
@@ -500,13 +501,17 @@ function CustomerPricingPanel({ context }: { context: PricingPluginContext }) {
       ? `${apiBase}/material-costs/${materialEditor.record.pk}/`
       : `${apiBase}/material-costs/`;
 
-    await request(
-      materialEditor.record ? 'patch' : 'post',
-      url,
-      payload,
-      materialEditor.record ? 'Material cost saved.' : 'Material cost added.'
-    );
-    setMaterialEditor(null);
+    try {
+      await request(
+        materialEditor.record ? 'patch' : 'post',
+        url,
+        payload,
+        materialEditor.record ? 'Material cost saved.' : 'Material cost added.'
+      );
+      setMaterialEditor(null);
+    } catch {
+      // The request already showed the error. Keep the dialog open to correct it.
+    }
   };
 
   const askDeleteMaterial = (record: MaterialCostEntry) => {
@@ -551,13 +556,17 @@ function CustomerPricingPanel({ context }: { context: PricingPluginContext }) {
       ? `${apiBase}/customer-breaks/${breakEditor.record.pk}/`
       : `${apiBase}/customer-lists/${breakEditor.ownerId}/breaks/`;
 
-    await request(
-      breakEditor.record ? 'patch' : 'post',
-      url,
-      payload,
-      breakEditor.record ? 'Price break saved.' : 'Price break added.'
-    );
-    setBreakEditor(null);
+    try {
+      await request(
+        breakEditor.record ? 'patch' : 'post',
+        url,
+        payload,
+        breakEditor.record ? 'Price break saved.' : 'Price break added.'
+      );
+      setBreakEditor(null);
+    } catch {
+      // The request already showed the error. Keep the dialog open to correct it.
+    }
   };
 
   const askDeleteList = (record: CustomerPriceList) => {
@@ -1146,8 +1155,12 @@ function CustomerPricingPanel({ context }: { context: PricingPluginContext }) {
               <Button
                 color="red"
                 onClick={async () => {
-                  await confirmation.action();
-                  setConfirmation(null);
+                  try {
+                    await confirmation.action();
+                    setConfirmation(null);
+                  } catch {
+                    // The request already showed the error.
+                  }
                 }}
               >
                 Delete

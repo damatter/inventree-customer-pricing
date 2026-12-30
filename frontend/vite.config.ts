@@ -21,25 +21,16 @@ export default defineConfig({
   build: {
     target: 'esnext',
     cssCodeSplit: false,
-    manifest: true,
     sourcemap: true,
     rollupOptions: {
       preserveEntrySignatures: 'exports-only',
       input: ['./src/Panel.tsx'],
-      output: [
-        {
-          dir: '../inventree_customer_pricing/static',
-          entryFileNames: '[name].js',
-          assetFileNames: 'assets/[name].[ext]',
-          globals: externalLibs
-        },
-        {
-          dir: '../inventree_customer_pricing/static',
-          entryFileNames: '[name]-[hash].js',
-          assetFileNames: 'assets/[name].[ext]',
-          globals: externalLibs
-        }
-      ],
+      output: {
+        dir: '../inventree_customer_pricing/assets',
+        entryFileNames: '[name].js',
+        assetFileNames: '[name].[ext]',
+        globals: externalLibs
+      },
       external: externalKeys
     }
   },

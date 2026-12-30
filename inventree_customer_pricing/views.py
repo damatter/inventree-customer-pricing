@@ -5,9 +5,8 @@ from decimal import Decimal
 from company.models import Company
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
-from djmoney.money import Money
 from moneyed import CURRENCIES
-from part.models import Part, PartSellPriceBreak
+from part.models import Part
 from rest_framework import permissions, serializers, status
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -20,30 +19,18 @@ from .models import (
     CustomerPriceList,
     MaterialCostEntry,
     PartPricingPolicy,
-    VendorPriceBreak,
-    VendorPriceList,
 )
 from .native_sync import (
     CustomerPricingSyncError,
+    convert_amount,
     resolved_sync_currency,
     sync_part_sale_prices,
 )
-
-# During an in-place plugin update, an InvenTree process can retain the 0.2.x
-# native_sync module in memory while loading this newer views module. Accept
-# the former private name until the process has restarted.
-try:
-    from .native_sync import convert_amount
-except ImportError:  # pragma: no cover - only reachable during a mixed hot upgrade
-    from .native_sync import _convert_amount as convert_amount
 from .serializers import (
-    CurrencyField,
     CustomerPriceBreakSerializer,
     CustomerPriceListSerializer,
     MaterialCostEntrySerializer,
     PartPricingPolicySerializer,
-    VendorPriceBreakSerializer,
-    VendorPriceListSerializer,
 )
 
 
@@ -64,17 +51,6 @@ def _decimal(value: Decimal) -> str:
     """Return a non-exponential decimal string for API output."""
 
     return format(value, "f")
-
-
-def _money_break(price_break) -> dict:
-    """Serialize a native InvenTree price-break model."""
-
-    return {
-        "pk": price_break.pk,
-        "quantity": _decimal(price_break.quantity),
-        "price": _decimal(price_break.price.amount) if price_break.price is not None else None,
-        "currency": price_break.price.currency.code if price_break.price is not None else "",
-    }
 
 
 def _material_costs_by_currency(part: Part, currencies: set[str]) -> tuple[dict, dict]:
@@ -112,14 +88,6 @@ class PricingAPIView(APIView):
     """Base class with both authentication and plugin-specific access checks."""
 
     permission_classes = [permissions.IsAuthenticated, PricingAccessPermission]
-
-
-class PriceBreakInputSerializer(serializers.Serializer):
-    """Validate native supplier and sale price-break input."""
-
-    quantity = serializers.DecimalField(max_digits=15, decimal_places=5, min_value=1)
-    price = serializers.DecimalField(max_digits=19, decimal_places=6, min_value=0)
-    currency = CurrencyField()
 
 
 class PricingWorkspaceView(PricingAPIView):
@@ -365,26 +333,6 @@ class MobileDashboardView(PricingAPIView):
         )
 
 
-class PricingPolicyView(PricingAPIView):
-    """Update synchronization policy for a part."""
-
-    def patch(self, request, part_id: int):
-        _require_role(request, "sales_order", "change")
-        part = get_object_or_404(Part, pk=part_id)
-        policy, _ = PartPricingPolicy.objects.get_or_create(part=part)
-        serializer = PartPricingPolicySerializer(policy, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-
-        if policy.sync_native_sale:
-            try:
-                sync_part_sale_prices(part.pk)
-            except CustomerPricingSyncError as exc:
-                raise serializers.ValidationError({"sync": str(exc)}) from exc
-
-        return Response(PartPricingPolicySerializer(policy).data)
-
-
 class PricingSyncView(PricingAPIView):
     """Manually request native sale-price synchronization."""
 
@@ -455,7 +403,8 @@ class CustomerPriceBreakCollectionView(PricingAPIView):
         serializer.is_valid(raise_exception=True)
 
         try:
-            price_break = serializer.save(price_list=price_list)
+            with transaction.atomic():
+                price_break = serializer.save(price_list=price_list)
         except IntegrityError as exc:
             raise serializers.ValidationError(
                 {"quantity": "A price break already exists at this quantity."}
@@ -480,7 +429,8 @@ class CustomerPriceBreakDetailView(PricingAPIView):
         serializer.is_valid(raise_exception=True)
 
         try:
-            serializer.save()
+            with transaction.atomic():
+                serializer.save()
         except IntegrityError as exc:
             raise serializers.ValidationError(
                 {"quantity": "A price break already exists at this quantity."}
@@ -490,162 +440,5 @@ class CustomerPriceBreakDetailView(PricingAPIView):
 
     def delete(self, request, part_id: int, pk: int):
         _require_role(request, "sales_order", "change")
-        self._instance(part_id, pk).delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-def _assert_native_sale_editable(part: Part) -> None:
-    policy = PartPricingPolicy.objects.filter(part=part).first()
-    if policy is None or policy.sync_native_sale:
-        raise serializers.ValidationError(
-            {"sync": "Disable automatic native sale synchronization before editing sale breaks."}
-        )
-
-
-class NativeSaleBreakCollectionView(PricingAPIView):
-    """Create a native sale price break while automatic sync is disabled."""
-
-    def post(self, request, part_id: int):
-        _require_role(request, "sales_order", "change")
-        part = get_object_or_404(Part, pk=part_id)
-        _assert_native_sale_editable(part)
-        serializer = PriceBreakInputSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        if PartSellPriceBreak.objects.filter(
-            part=part, quantity=serializer.validated_data["quantity"]
-        ).exists():
-            raise serializers.ValidationError(
-                {"quantity": "A sale price break already exists at this quantity."}
-            )
-
-        price_break = PartSellPriceBreak.objects.create(
-            part=part,
-            quantity=serializer.validated_data["quantity"],
-            price=Money(
-                serializer.validated_data["price"],
-                serializer.validated_data["currency"],
-            ),
-        )
-        return Response(_money_break(price_break), status=status.HTTP_201_CREATED)
-
-
-class NativeSaleBreakDetailView(PricingAPIView):
-    """Update or delete a native sale price break when unmanaged."""
-
-    def _instance(self, part_id: int, pk: int):
-        return get_object_or_404(PartSellPriceBreak, pk=pk, part_id=part_id)
-
-    def patch(self, request, part_id: int, pk: int):
-        _require_role(request, "sales_order", "change")
-        price_break = self._instance(part_id, pk)
-        _assert_native_sale_editable(price_break.part)
-        initial = {
-            "quantity": price_break.quantity,
-            "price": price_break.price.amount,
-            "currency": price_break.price.currency.code,
-        }
-        serializer = PriceBreakInputSerializer(data={**initial, **request.data})
-        serializer.is_valid(raise_exception=True)
-        values = serializer.validated_data
-
-        duplicate = PartSellPriceBreak.objects.filter(
-            part=price_break.part, quantity=values["quantity"]
-        ).exclude(pk=price_break.pk)
-        if duplicate.exists():
-            raise serializers.ValidationError(
-                {"quantity": "A sale price break already exists at this quantity."}
-            )
-
-        price_break.quantity = values["quantity"]
-        price_break.price = Money(values["price"], values["currency"])
-        price_break.save()
-        return Response(_money_break(price_break))
-
-    def delete(self, request, part_id: int, pk: int):
-        _require_role(request, "sales_order", "change")
-        price_break = self._instance(part_id, pk)
-        _assert_native_sale_editable(price_break.part)
-        price_break.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class VendorPriceListCollectionView(PricingAPIView):
-    """Create a simple vendor schedule without native supplier setup."""
-
-    def post(self, request, part_id: int):
-        _require_role(request, "purchase_order", "change")
-        part = get_object_or_404(Part, pk=part_id)
-        serializer = VendorPriceListSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        instance = serializer.save(part=part)
-        return Response(VendorPriceListSerializer(instance).data, status=status.HTTP_201_CREATED)
-
-
-class VendorPriceListDetailView(PricingAPIView):
-    """Update or delete a simple vendor schedule."""
-
-    def _instance(self, part_id: int, pk: int):
-        return get_object_or_404(VendorPriceList, pk=pk, part_id=part_id)
-
-    def patch(self, request, part_id: int, pk: int):
-        _require_role(request, "purchase_order", "change")
-        instance = self._instance(part_id, pk)
-        serializer = VendorPriceListSerializer(instance, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        return Response(VendorPriceListSerializer(serializer.save()).data)
-
-    def delete(self, request, part_id: int, pk: int):
-        _require_role(request, "purchase_order", "change")
-        self._instance(part_id, pk).delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-class VendorPriceBreakCollectionView(PricingAPIView):
-    """Create a quantity break on a simple vendor schedule."""
-
-    def post(self, request, part_id: int, price_list_id: int):
-        _require_role(request, "purchase_order", "change")
-        price_list = get_object_or_404(VendorPriceList, pk=price_list_id, part_id=part_id)
-        serializer = VendorPriceBreakSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-
-        if VendorPriceBreak.objects.filter(
-            price_list=price_list, quantity=serializer.validated_data["quantity"]
-        ).exists():
-            raise serializers.ValidationError(
-                {"quantity": "A vendor price break already exists at this quantity."}
-            )
-
-        instance = serializer.save(price_list=price_list)
-        return Response(VendorPriceBreakSerializer(instance).data, status=status.HTTP_201_CREATED)
-
-
-class VendorPriceBreakDetailView(PricingAPIView):
-    """Update or delete a simple vendor quantity break."""
-
-    def _instance(self, part_id: int, pk: int):
-        return get_object_or_404(VendorPriceBreak, pk=pk, price_list__part_id=part_id)
-
-    def patch(self, request, part_id: int, pk: int):
-        _require_role(request, "purchase_order", "change")
-        instance = self._instance(part_id, pk)
-        serializer = VendorPriceBreakSerializer(instance, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-
-        quantity = serializer.validated_data.get("quantity", instance.quantity)
-        if (
-            VendorPriceBreak.objects.filter(price_list=instance.price_list, quantity=quantity)
-            .exclude(pk=instance.pk)
-            .exists()
-        ):
-            raise serializers.ValidationError(
-                {"quantity": "A vendor price break already exists at this quantity."}
-            )
-
-        return Response(VendorPriceBreakSerializer(serializer.save()).data)
-
-    def delete(self, request, part_id: int, pk: int):
-        _require_role(request, "purchase_order", "change")
         self._instance(part_id, pk).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)

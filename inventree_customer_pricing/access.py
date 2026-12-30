@@ -19,7 +19,7 @@ def normalize_group_id(value) -> int | None:
 def configured_access_group_id() -> int | None:
     """Read the configured pricing access group without importing models at startup."""
 
-    from plugin.registry import registry
+    from plugin import registry
 
     plugin = registry.get_plugin("customer-pricing", active=True)
     if plugin is None:

@@ -70,13 +70,13 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="materialcostentry",
             constraint=models.CheckConstraint(
-                check=models.Q(("quantity__gt", 0)), name="material_cost_quantity_positive"
+                condition=models.Q(("quantity__gt", 0)), name="material_cost_quantity_positive"
             ),
         ),
         migrations.AddConstraint(
             model_name="materialcostentry",
             constraint=models.CheckConstraint(
-                check=models.Q(("unit_cost__gte", 0)),
+                condition=models.Q(("unit_cost__gte", 0)),
                 name="material_cost_unit_cost_nonnegative",
             ),
         ),

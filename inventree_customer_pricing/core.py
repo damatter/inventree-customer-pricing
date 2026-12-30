@@ -22,7 +22,7 @@ class CustomerPricingPlugin(
     WEBSITE = "https://github.com/damatter/inventree-customer-pricing"
     LICENSE = "MIT"
     MIN_VERSION = "1.3.2"
-    MAX_VERSION = "1.3.99"
+    MAX_VERSION = "1.8.99"
 
     @property
     def control_panel_url(self) -> str:
