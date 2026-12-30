@@ -1,6 +1,6 @@
 # InvenTree Part Pricing
 
-An InvenTree 1.3.x plugin for managing material costs, customer-specific price
+An InvenTree plugin for managing material costs, customer-specific price
 breaks, and gross margin from each part.
 
 The Python package, plugin slug, and Django app label intentionally retain the
@@ -41,26 +41,25 @@ InvenTree consumers a conservative generic sale price.
 
 ## Compatibility
 
-- InvenTree `1.3.2` through `1.3.x`
+- InvenTree `1.3.2` through `1.8.x`, checked on `1.3.5` and `1.8.0`
 - Python `3.10` or newer
 - The current React-based InvenTree user interface
 
-The version is intentionally pinned to InvenTree 1.3.x because the plugin owns
-Django models and integrates with native pricing models. Compatibility should be
-reviewed before allowing a future InvenTree 1.4 release.
+The supported range is limited on purpose, because the plugin owns Django models and
+writes to InvenTree's own sale prices. Check it before allowing InvenTree 1.9.
 
 ## Install from GitHub
 
 In **Admin Center → Plugins → Install Plugin**, use:
 
 - Package name: `inventree-customer-pricing`
-- Source URL: `git+https://github.com/damatter/inventree-customer-pricing.git@0.6.1`
+- Source URL: `git+https://github.com/damatter/inventree-customer-pricing.git@0.7.0`
 - Version: leave blank (the release is pinned in the source URL)
 
 The equivalent `plugins.txt` entry is:
 
 ```text
-inventree-customer-pricing @ git+https://github.com/damatter/inventree-customer-pricing.git@0.6.1
+inventree-customer-pricing @ git+https://github.com/damatter/inventree-customer-pricing.git@0.7.0
 ```
 
 Then:
@@ -98,6 +97,25 @@ Version 0.6.0 removes sale-price editing and vendor purchasing from the plugin
 interface and public URL map. Existing vendor rows and migration history are
 deliberately retained in the database so upgrades, backups, restores, and rollback
 remain lossless; the plugin simply stops exposing those archived records.
+
+Version 0.7.0:
+
+- runs on InvenTree 1.8 as well as 1.3;
+- updates InvenTree's sale prices after every edit in the Part Pricing tab. In 0.6.1
+  they could stay on the old price until something else triggered a sync;
+- includes the reporting interface that Inventory Manager reads its material and sale
+  prices from. Two different builds were both called 0.6.1, and only one had it;
+- shows prices with all their decimals and keeps the dialog open if a save fails.
+
+There is no new migration. After updating, save any customer price on a part, or run the
+sync, to refresh sale prices that 0.6.1 left behind.
+
+## Reporting interface
+
+`inventree_customer_pricing.reporting` gives other plugins one read-only summary per part:
+unit material cost and the lowest and highest active customer price, converted to
+InvenTree's default currency. `user_can_view_reporting_values(user)` applies the same
+access rules as the Part Pricing tab.
 
 ## Migrations, backup, and restore
 
